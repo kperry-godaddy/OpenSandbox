@@ -1,3 +1,5 @@
+> **[Run the native ANS demo](docs/examples/ans-agent-identity.md)** · Two Docker sandboxes send the same HTTPS request. Watch the quotes API verify one agent, then withdraw its grant while the sandbox keeps running. This branch is an experimental fork for [OpenSandbox #4034](https://github.com/opensandbox-group/OpenSandbox/issues/4034).
+
 <div align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/public/images/logo-dark.svg" />
