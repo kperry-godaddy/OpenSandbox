@@ -281,7 +281,7 @@ func (h *ResolveHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	client, cached, err := h.clientFor(capture.Endpoint)
+	client, cached, err := h.clientFor(capture)
 	if err != nil {
 		log.Warnf("credential resolver client unavailable: %v", err)
 		writeResolveError(w, http.StatusServiceUnavailable, "resolver unavailable")
@@ -410,7 +410,7 @@ func (h *ResolveHandler) serveGroup(w http.ResponseWriter, r *http.Request, docu
 			writeResolveError(w, http.StatusBadRequest, "request body digest required")
 			return
 		}
-		client, cached, clientErr := h.clientFor(capture.Endpoint)
+		client, cached, clientErr := h.clientFor(capture)
 		if clientErr != nil {
 			log.Warnf("credential resolver client unavailable: %v", clientErr)
 			writeResolveError(w, http.StatusServiceUnavailable, "resolver unavailable")
@@ -536,7 +536,11 @@ func closeIdleResolverClient(client ResolverClient) {
 }
 
 // clientFor caches one ResolverClient per endpoint; the env never changes.
-func (h *ResolveHandler) clientFor(endpoint string) (ResolverClient, bool, error) {
+func (h *ResolveHandler) clientFor(capture ResolveCapture) (ResolverClient, bool, error) {
+	if capture.local != nil {
+		return capture.local, true, nil
+	}
+	endpoint := capture.Endpoint
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if client, ok := h.clients[endpoint]; ok {
@@ -957,6 +961,7 @@ func writeResolveJSON(w http.ResponseWriter, status int, document resolveEndpoin
 // delete/recreate wraparound are detectable, unrelated mutations do not
 // invalidate (D12). No active-snapshot tag — it flips on unrelated mutations.
 type ResolveCapture struct {
+	local       ResolverClient
 	Credential  string
 	Endpoint    string
 	Revision    int64
@@ -996,6 +1001,7 @@ func (v *Store) CaptureResolve(bindingName string) (ResolveCapture, error) {
 		return ResolveCapture{}, ErrNotFound
 	}
 	return ResolveCapture{
+		local:       credential.local,
 		Credential:  credential.Name,
 		Endpoint:    exchange.endpoint,
 		Revision:    v.revision,
@@ -1053,6 +1059,7 @@ func (v *Store) CaptureResolveGroup(exchangeBindings, siblingBindings []string) 
 			return ResolveGroupCapture{}, ErrNotFound
 		}
 		exchanges = append(exchanges, ResolveCapture{
+			local:       credential.local,
 			Credential:  credential.Name,
 			Endpoint:    exchange.endpoint,
 			Revision:    v.revision,

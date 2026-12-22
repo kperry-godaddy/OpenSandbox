@@ -182,6 +182,10 @@ func startPolicyServerWithLoader(
 		if err != nil {
 			return nil, nil, fmt.Errorf("lookup credential proxy user %q: %w", mitmproxy.RunAsUser, err)
 		}
+		if err = handler.credentialVault.LoadAgentIdentity(config.EnvGet(constants.EnvCredentialResolverSigningKeyDir),
+			config.EnvGet(constants.EnvSandboxID), proxy.CurrentPolicy(), time.Now); err != nil {
+			return nil, nil, fmt.Errorf("initialize agent identity: %w", err)
+		}
 		activeSrv, cleanupActiveSocket, err = credentialvault.StartActiveSocketServerRequestAware(
 			handler.handleCredentialVaultActive,
 			credentialvault.NewResolveHandler(handler.resolveVaultAccess),

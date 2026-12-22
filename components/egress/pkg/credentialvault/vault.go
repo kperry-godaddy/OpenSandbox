@@ -100,6 +100,9 @@ type record struct {
 	Name       string
 	SourceType string
 	Source     CredentialSource
+	// Only a lifecycle grant can supply an in-process resolver. It is
+	// dropped with the vault revision and never serialized or cached.
+	local ResolverClient
 	// raw is the credential's source object exactly as delivered — what the
 	// internal relay GET returns so consumers can round-trip the revision.
 	raw      json.RawMessage
@@ -534,6 +537,9 @@ func (v *Store) validateCandidate(credentials map[string]record, bindings map[st
 		return fmt.Errorf("credential vault bindings require an egress policy")
 	}
 	if len(bindings) > 0 && pol.DefaultAction != policy.ActionDeny {
+		if credentials[identityBinding].local != nil {
+			return errors.New("agent identity requires default-deny egress")
+		}
 		log.Warnf("credential vault: default-allow egress policy is deprecated and may allow credential destination bypass; use defaultAction=deny")
 	}
 	if err := v.validateExchangeAdmission(credentials); err != nil {

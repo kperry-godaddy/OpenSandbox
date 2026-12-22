@@ -284,6 +284,9 @@ func (v *Store) buildCreate(
 	pol *policy.NetworkPolicy,
 	revision int64,
 ) (map[string]record, map[string]Binding, error) {
+	if v.credentials[identityBinding].local != nil {
+		return nil, nil, errManagedIdentity
+	}
 	credentials := make(map[string]record, len(req.Credentials))
 	bindings := make(map[string]Binding, len(req.Bindings))
 	for _, credential := range req.Credentials {
@@ -317,6 +320,9 @@ func (v *Store) buildPatch(
 	pol *policy.NetworkPolicy,
 	nextRevision int64,
 ) (map[string]record, map[string]Binding, error) {
+	if v.credentials[identityBinding].local != nil {
+		return nil, nil, errManagedIdentity
+	}
 	credentials := cloneCredentialRecords(v.credentials)
 	bindings := cloneCredentialBindings(v.bindings)
 	if err := v.applyCredentialMutations(credentials, req.Credentials, nextRevision); err != nil {
