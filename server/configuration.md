@@ -278,6 +278,58 @@ url = "http://proxy.example.com:3128"
 
 **Runtime notes:** Docker — `networkPolicy` requires `docker.network_mode = "bridge"`; raise `readiness_timeout_seconds` if the sidecar starts slowly. Kubernetes — set `requests`/`limits` when namespace `LimitRange` defaults are too large. Sidecar behavior: [`components/egress/README.md`](../components/egress/README.md).
 
+### Experimental ANS agent identity (`[egress.agent_identity]`)
+
+An operator can let one sandbox authenticate an outbound HTTPS POST as an ANS
+agent. The workload sends ordinary HTTP over TLS. Its egress sidecar adds a
+request proof, signed status and receipt for the approved operation. The receiver
+verifies the caller and the exact body before it returns a result.
+
+To try it, use a local Linux-container Docker daemon with an empty OpenSandbox
+environment, Go as specified in `components/egress/go.mod`, and `uv`. Run from
+the repository root. The [demo](../components/egress/scripts/ans_demo.py) builds
+egress, runs a loopback lifecycle server, creates two sandboxes, checks an
+identity withdrawal and removes its containers and temporary image.
+
+```sh
+uv sync --directory server --frozen --all-groups
+server/.venv/bin/python components/egress/scripts/ans_demo.py
+```
+
+The demo creates a private test log and short-lived test registration. This is
+ANS-6 Method B with a dedicated revision 1 credential and `ans-sdk-go` v0.2.0.
+It uses no public registration or live status renewal. Keep this experiment on
+a single-operator development host. Anyone with the server API key can request
+the configured identity. Multi-tenant mode and Kubernetes are unsupported.
+
+The optional table below shows the settings the demo generates. Only the
+operator supplies the private profile (a regular owner-only file), host and
+exact path. Configure an authenticated server, Docker `bridge` networking,
+`egress.mode = "dns+nft"` and an egress image built with identity support.
+
+```toml
+[egress.agent_identity]
+name = "ans://v1.0.0.catalog.example.test"
+profile_file = "/path/to/private/identity.json"
+host = "quotes.example.test"
+path = "/v1/quotes"
+```
+
+For a timed, fresh image without volumes or egress overrides, set
+`credentialProxy.enabled` to `true`, use a default-deny network policy with an
+explicit allow rule for `quotes.example.test`, and include
+`"extensions": {"agent.identity": "ans://v1.0.0.catalog.example.test"}` in
+`POST /v1/sandboxes`. Omitting the key leaves the ordinary vault behavior intact.
+Deploy the updated server before relying on this experimental key. Older servers
+can ignore unknown extensions.
+
+The binding occupies the sandbox's entire vault. Signing ends at the earliest
+of the original sandbox deadline, certificate expiry and signed status expiry.
+Renewing a sandbox does not renew its grant. To withdraw signing immediately,
+send `DELETE /v1/sandboxes/{id}/credential-vault`. Requests outside the binding
+or after withdrawal can still reach the service unsigned. The service must
+require and validate the proof on every protected request.
+
 ### Administrator scan detection (`[egress.scan_detection]`)
 
 `[egress.scan_detection]` defaults to `mode = "off"`. Supported enabled modes are `detect` and `quarantine` with ordinary `dns+nft` or `forward` sidecars. This configuration requires a matching egress image; enabled deployments use a feature-specific readiness path. See [scan detection and quarantine](../docs/guides/scan-detection.md) for parameters, fixed sampling precedence, workload capability restrictions, supported creation paths, notification semantics, and rollback boundaries. None of these security settings are forwarded from request environment variables. Quarantine is incompatible with workloads requiring NET_RAW or SYS_ADMIN; detect mode adds no workload capability restriction. The internal threshold keys (`sample_rate`, `canary_cidr_hits`, `canary_port_hosts`, `port_fanout`, `ip_fanout`) are deprecated in `1.3.2` (logging a startup warning when set) and scheduled for removal in `1.4.0`.

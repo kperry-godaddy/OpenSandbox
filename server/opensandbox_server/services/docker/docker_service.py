@@ -101,6 +101,7 @@ from opensandbox_server.services.constants import (
     SANDBOX_SNAPSHOT_ID_LABEL,
     SandboxErrorCodes,
 )
+from opensandbox_server.services.agent_identity import build_identity_grant
 from opensandbox_server.services.egress_signing import (
     DOCKER_SIGNING_SCOPE,
     parse_recorded_jwk,
@@ -881,6 +882,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
         if sandbox_env is None and egress_env is None:
             sandbox_env, egress_env = split_egress_env(request.env)
         patched_request = request.model_copy(update={"env": sandbox_env or None})
+        identity_grant = build_identity_grant(request, self.app_config, sandbox_id, expires_at)
         labels, environment = self._build_labels_and_env(sandbox_id, patched_request, expires_at)
         labels[SANDBOX_CREATED_AT_LABEL] = created_at.isoformat()
         if auto_created_volumes:
@@ -1033,6 +1035,7 @@ class DockerSandboxService(DockerDiagnosticsMixin, DockerRuntimeMixin, DockerVol
                             runtime_volume_name=runtime_volume_name,
                             credential_proxy_enabled=credential_proxy_enabled,
                             extra_env=egress_env or None,
+                            agent_identity=identity_grant,
                         )
                         break
                     except Exception as exc:

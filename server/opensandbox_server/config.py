@@ -1358,7 +1358,19 @@ class EgressScanConfig(BaseModel):
         return value
 
 
+class AgentIdentityConfig(BaseModel):
+    """Operator-approved registration and the single operation it can sign."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=r"^ans://v[0-9]+\.[0-9]+\.[0-9]+\.[a-z0-9.-]+$")
+    host: str = Field(pattern=r"^[a-z0-9.-]+$")
+    path: str = Field(pattern=r"^/[a-zA-Z0-9/_-]+$")
+    profile_file: Path = Field(description="Private ANS identity profile on the lifecycle server.")
+
+
 class EgressConfig(BaseModel):
+    agent_identity: Optional[AgentIdentityConfig] = None
     scan_detection: EgressScanConfig = Field(default_factory=EgressScanConfig)
 
     @model_validator(mode="after")

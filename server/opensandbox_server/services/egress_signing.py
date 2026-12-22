@@ -286,8 +286,9 @@ def build_docker_signing_key_archive(
     *,
     kid: str,
     mount_path: str = EGRESS_SIGNING_KEY_MOUNT_PATH,
+    agent_identity: Optional[bytes] = None,
 ) -> bytes:
-    """Build an in-memory tar archive delivering 0400 signing.key and kid via Docker put_archive.
+    """Deliver the signing key, key ID and optional identity grant as root-only 0400 files.
 
     Injecting directly into the egress sidecar rootfs before container start
     avoids host ``/tmp`` files, works across containerized/remote/Windows
@@ -313,10 +314,13 @@ def build_docker_signing_key_archive(
             tar.addfile(dir_info)
 
         base_dir = "/".join(parts)
-        for filename, payload in (
+        files = [
             (EGRESS_SIGNING_KEY_FILE, private_pem.encode("ascii")),
             (EGRESS_SIGNING_KID_FILE, kid.encode("ascii")),
-        ):
+        ]
+        if agent_identity is not None:
+            files.append(("agent-identity.json", agent_identity))
+        for filename, payload in files:
             file_info = tarfile.TarInfo(name=f"{base_dir}/{filename}")
             file_info.type = tarfile.REGTYPE
             file_info.size = len(payload)

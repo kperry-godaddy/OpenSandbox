@@ -46,6 +46,7 @@ from opensandbox_server.services.constants import (
     SANDBOX_HTTP_PORT_LABEL,
     SandboxErrorCodes,
 )
+from opensandbox_server.services.agent_identity import verify_identity_binding
 from opensandbox_server.services.egress_signing import (
     DOCKER_SIGNING_SCOPE,
     build_docker_signing_key_archive,
@@ -591,6 +592,7 @@ class DockerNetworkingMixin:
         runtime_volume_name: Optional[str] = None,
         credential_proxy_enabled: bool = False,
         extra_env: Optional[Dict[str, Optional[str]]] = None,
+        agent_identity: Optional[bytes] = None,
     ):
         sidecar_name = f"sandbox-egress-{sandbox_id}"
         sidecar_labels = {
@@ -743,7 +745,7 @@ class DockerNetworkingMixin:
                 )
             sidecar_container = self.docker_client.containers.get(sidecar_container_id)
             signing_archive = build_docker_signing_key_archive(
-                signing_material.private_pem, kid=signing_material.kid
+                signing_material.private_pem, kid=signing_material.kid, agent_identity=agent_identity
             )
             with self._docker_operation("inject egress signing key", sandbox_id):
                 sidecar_container.put_archive(path="/", data=signing_archive)
@@ -798,6 +800,21 @@ class DockerNetworkingMixin:
                     egress_token,
                     timeout_seconds=self.app_config.egress.readiness_timeout_seconds,
                 )
+            if agent_identity is not None:
+                identity = self.app_config.egress.agent_identity
+                if not egress_api_host_port or not identity:
+                    raise RuntimeError("Egress cannot confirm the agent identity binding")
+                endpoint = _format_host_port(self._resolve_proxy_host(), egress_api_host_port)
+                probe = urllib.request.Request(
+                    f"http://{endpoint}/credential-vault",
+                    headers=build_egress_auth_headers(egress_token),
+                )
+                try:
+                    with _NO_PROXY_OPENER.open(probe, timeout=2.0) as response:
+                        state = json.loads(response.read(16 * 1024))
+                except (OSError, ValueError):
+                    state = None
+                verify_identity_binding(state, identity)
             return sidecar_container
         except Exception as exc:
             if sidecar_container is not None:

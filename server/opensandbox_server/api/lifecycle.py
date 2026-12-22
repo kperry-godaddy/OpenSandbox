@@ -24,6 +24,7 @@ from opensandbox_server.extensions import (
     validate_runtime_init_extension,
 )
 from opensandbox_server.config import get_config
+from opensandbox_server.services.agent_identity import AGENT_IDENTITY_KEY, authorize_identity
 from opensandbox_server.api.schema import (
     CreateSnapshotRequest,
     CreateSandboxRequest,
@@ -128,6 +129,8 @@ async def create_sandbox(
     )
     validate_renew_policy_conflict(request.lifecycle, request.extensions)
     normalize_network_policy_actions(request.network_policy)
+    if AGENT_IDENTITY_KEY in (request.extensions or {}):
+        authorize_identity(request, get_config())
 
     async def _create() -> CreateSandboxResponse:
         nonlocal request
